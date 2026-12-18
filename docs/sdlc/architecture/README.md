@@ -5,117 +5,113 @@
 <!-- sdlc:auto:start narrative -->
 ## Overview
 
-### ARCH-OVERVIEW · approved · source: architecture:summary
+### ARCH-001 · approved · source: architecture:summary
 
-Kitchen Inventory Management is a lightweight full-stack app (React 19 + TypeScript SPA, FastAPI 0.115, PostgreSQL 16) deployed on AWS, built exactly on the product owner's approved stack.
+Kitchen Inventory Management is a lightweight, responsive full-stack app for households to track ingredients, stock levels, batch expiry and shopping needs, approved as version 1 of the architecture.
 
-Frontend: React 19 + TypeScript SPA on AWS static hosting. Backend: FastAPI 0.115 REST API in an AWS container. Database: PostgreSQL 16 on managed RDS. Auth is email/password with server-side opaque-token sessions sent as Authorization: Bearer headers because the SPA and API are on separate origins. Core domain logic -- transactional stock changes, negative-stock prevention, batch-level FEFO expiry suggestions, idempotent shopping-list purchases, and strict per-user data isolation -- is enforced in the backend against relational tables for users, items, batches, stock transactions and shopping-list entries. Version 1, status approved.
+Built on the product owner's approved stack exactly: React 19 + TypeScript SPA frontend, FastAPI 0.115 REST backend, PostgreSQL 16 database, deployed to AWS (static hosting for the SPA, a container for the API, managed RDS for the database). Authentication is email/password with server-side opaque-token sessions carried as Authorization: Bearer headers because the SPA and API live on separate origins. Core domain logic -- stock transactions that run inside PostgreSQL transactions, negative-stock prevention, batch-level FEFO expiry suggestions, idempotent shopping-list purchases, and strict per-user data isolation -- is enforced in the backend against relational tables for users, items, batches, stock transactions and shopping-list entries.
 
-### ARCH-COMP-WEB · approved · source: architecture:component:web
+### ARCH-002 · approved · source: architecture:components.web
 
-Web Frontend is a responsive React 19 + TypeScript single-page app serving the five core screens with light/dark teal theming.
+The Web Frontend is a responsive React 19 + TypeScript single-page app covering all five user-facing screens.
 
-Renders Dashboard, Inventory, Stock Activity, Shopping List and Settings. Compact tables on desktop, readable lists on mobile. Implements empty/loading/error/success states. Stores the session token client-side and attaches it as Authorization: Bearer on every API call.
+Serves Dashboard, Inventory, Stock Activity, Shopping List and Settings. Renders compact tables on desktop and lists on mobile, with a light/dark teal theme and explicit empty/loading/error/success states. Stores the session token and sends it as Authorization: Bearer on every API call.
 
-### ARCH-COMP-API · approved · source: architecture:component:api
+### ARCH-003 · approved · source: architecture:components.api
 
-REST API Backend is a FastAPI 0.115 service exposing all auth, inventory, batch, stock-transaction, shopping-list and dashboard endpoints.
+The REST API Backend is a FastAPI 0.115 service exposing all auth, inventory, batch, stock, shopping-list and dashboard endpoints.
 
-Validates input, hashes passwords, issues and revokes opaque session tokens, enforces per-user data isolation on every query, runs stock changes inside DB transactions with negative-stock prevention, computes expiry status and FEFO batch suggestions, and makes shopping-list purchases idempotent.
+Validates input, hashes passwords, issues and revokes opaque session tokens, enforces per-user data isolation, runs stock changes inside DB transactions with negative-stock prevention, computes expiry status and FEFO batch suggestions, and makes shopping-list purchases idempotent.
 
-### ARCH-COMP-DB · approved · source: architecture:component:db
+### ARCH-004 · approved · source: architecture:components.db
 
-PostgreSQL Database is the durable relational store for users, sessions, items, list values, batches, stock transactions and shopping-list entries.
+PostgreSQL 16 is the durable relational store for all application data.
 
-Provides the transactional guarantees that keep stock balances correct and ensure shopping-list purchases are applied exactly once.
+Stores users, sessions, items, custom list values, batches, stock transactions and shopping-list entries. Provides transactional guarantees that keep stock balances correct and shopping-list purchases applied exactly once.
 
-### ARCH-PATH-STOCK-TX · approved · source: architecture:critical_path:record-stock-transaction
+### ARCH-005 · approved · source: architecture:critical_paths.record_stock_transaction
 
-Recording a purchase, consumption, waste or adjustment is validated and applied atomically with negative-stock prevention.
+Recording a stock transaction (purchase, consumption, waste or adjustment) enforces negative-stock prevention and batch-aware FEFO logic atomically.
 
-API validates the quantity, opens a DB transaction, re-reads current on-hand within the transaction, rejects changes that would go negative, writes the transaction row and updates item/batch balances atomically. Purchases with an expiry date create or increase a batch; consumption draws from the earliest-expiring valid batch (FEFO).
+The API validates the quantity, opens a DB transaction, re-reads current on-hand within the transaction, rejects changes that would go negative, writes the transaction row and updates item/batch balances atomically. Purchases with an expiry date create or increase a batch; consumption draws from the earliest-expiring valid batch.
 
-### ARCH-PATH-SHOPPING-PURCHASE · approved · source: architecture:critical_path:mark-shopping-list-purchased
+### ARCH-006 · approved · source: architecture:critical_paths.shopping_list_purchase
 
-Confirming a shopping-list purchase applies exactly once even if the user double-submits.
+Marking a shopping-list item purchased is idempotent so a duplicate submit cannot double-apply stock.
 
-Within one DB transaction: locks the entry, checks it has not already been fulfilled, records a single stock purchase transaction, increases on-hand once, and marks the entry purchased. A duplicate submit finds the entry already fulfilled and does nothing further.
+Within one DB transaction the API locks the entry, checks it has not already been fulfilled, records a single stock purchase transaction, increases on-hand once, and marks the entry purchased. A duplicate submit finds the entry already fulfilled and does nothing further.
 
-### ARCH-PATH-AUTH-ISOLATION · approved · source: architecture:critical_path:authenticated-request-isolation
+### ARCH-007 · approved · source: architecture:critical_paths.authenticated_request
 
-Every protected request is scoped to the owning user via an opaque bearer token; cross-user access is blocked.
+Every protected request is authenticated via an opaque bearer token and scoped to the owning user, enforcing per-user data isolation.
 
-API resolves the bearer token to an active, unexpired session, loads the owning user, and scopes every query to that user_id. A request for a record owned by another user returns not-found/forbidden with no data. Sign-out and deactivation revoke the token server-side.
+The API resolves the token to an active, unexpired session, loads the owning user, and scopes every query to that user_id. A request for a record owned by another user returns not-found/forbidden with no data. Sign-out and deactivation revoke the token server-side.
 
-### ARCH-DATA-MODEL · approved · source: architecture:entities
+### ARCH-008 · approved · source: architecture:entities
 
-Seven relational tables model users, sessions, configurable list values, items, batches, stock transactions and shopping-list entries, all scoped per user.
+The relational data model covers users, sessions, list values, items, batches, stock transactions and shopping-list entries.
 
 users: id, email, password_hash, locale, theme_preference, created_at. sessions: id, user_id, token_hash, expires_at, revoked_at, created_at. list_values: id, user_id, kind, value, is_custom. items: id, user_id, name, category, unit, storage_location, on_hand_quantity, minimum_stock, purchase_date, expiry_date, cost, is_archived, created_at, updated_at. batches: id, user_id, item_id, quantity, expiry_date, created_at. stock_transactions: id, user_id, item_id, batch_id, type, quantity, resulting_on_hand, occurred_at. shopping_list_entries: id, user_id, item_id, name, quantity, source, status, purchased_at, created_at.
 
-### ARCH-API-AUTH-SETTINGS · approved · source: architecture:endpoints:auth-settings
+### ARCH-009 · approved · source: architecture:endpoints.auth_settings
 
-Auth and settings endpoints cover registration, login, logout, session check and theme/locale preferences.
+Auth and settings endpoints cover registration, login, logout, profile fetch and theme/locale preference updates.
 
-POST /auth/register: create account, enforce password strength and unique email, returns opaque token and signs in. POST /auth/login: sign in with a generic error on failure, returns opaque token. POST /auth/logout: revokes the current session token server-side. GET /auth/me: returns signed-in user's profile and theme/locale, used to guard protected screens. PATCH /settings: updates theme (light/dark) and locale, persists across visits.
+POST /auth/register creates an account (rejects duplicate email/invalid input, returns an opaque session token). POST /auth/login signs in with a generic failure error, returns an opaque token. POST /auth/logout revokes the current session token server-side. GET /auth/me returns the signed-in user's profile and preferences for guarding protected screens. PATCH /settings updates theme (light/dark) and locale, persisted across visits.
 
-### ARCH-API-ITEMS-LISTVALUES · approved · source: architecture:endpoints:items-listvalues
+### ARCH-010 · approved · source: architecture:endpoints.inventory
 
-Items and list-value endpoints provide CRUD for inventory items and user/predefined option lists.
+Inventory endpoints support listing, creating, fetching, editing and archiving items, plus category/unit/storage list-value management.
 
-GET /items: list active items with search, filters (category, storage_location, stock status), archived toggle, scoped to user. POST /items: add item with required name/category/quantity/unit/minimum stock/storage location, optional purchase date/expiry/cost; rejects negative quantity or minimum stock. GET /items/{id}: fetch one item with batches and expiry status, refuses other users' ids. PATCH /items/{id}: edit with validation, rejects invalid values like negative minimum stock. POST /items/{id}/archive: archive or restore, keeps transaction history. GET /list-values: returns predefined + custom category/unit/storage options (storage includes at least Fridge, Freezer, Pantry). POST /list-values: save a custom value for reuse.
+GET /items lists active items with search, filters (category, storage_location, stock status) and archived toggle, scoped to the user. POST /items adds an item with required name, category, quantity, unit, minimum stock, storage location and optional purchase date, expiry date, cost; rejects negative quantity/minimum stock. GET /items/{id} fetches one item with batches and expiry status, refusing other users' ids. PATCH /items/{id} edits with validation. POST /items/{id}/archive archives/restores while keeping transaction history. GET /list-values returns predefined and user-added category/unit/storage-location options (storage includes at least Fridge, Freezer, Pantry). POST /list-values saves a custom value for reuse.
 
-### ARCH-API-STOCK-TRANSACTIONS · approved · source: architecture:endpoints:stock-transactions
+### ARCH-011 · approved · source: architecture:endpoints.stock
 
-Stock-transaction endpoints record movements and expose activity history and FEFO consumption suggestions.
+Stock endpoints record transactions inside DB transactions and expose activity history and FEFO consumption suggestions.
 
-POST /items/{id}/transactions: records purchase/consumption/waste/adjustment inside a DB transaction, rejects zero/negative/non-numeric quantities and would-be-negative stock; purchases with an expiry date create or increase a batch. GET /transactions: lists stock activity most-recent-first with item, type, quantity, date; empty state when none exist. GET /items/{id}/consumption-suggestion: suggests the earliest-expiring valid batch to draw from.
+POST /items/{id}/transactions records a purchase, consumption, waste or adjustment inside a DB transaction; rejects zero/negative/non-numeric quantities and changes that would make stock negative; purchases with an expiry date create or increase a batch. GET /transactions lists stock activity most-recent-first with item, type, quantity and date, with an empty state. GET /items/{id}/consumption-suggestion suggests the earliest-expiring valid batch to draw from.
 
-**Related:** ARCH-PATH-STOCK-TX
+### ARCH-012 · approved · source: architecture:endpoints.shopping_list
 
-### ARCH-API-SHOPPING-LIST · approved · source: architecture:endpoints:shopping-list
+Shopping-list endpoints cover auto-suggested and manual entries, quantity edits and idempotent purchase confirmation.
 
-Shopping-list endpoints manage auto-suggested and manual entries and confirm purchases exactly once.
+GET /shopping-list returns entries including auto-suggested items below minimum stock and manual additions, with an empty state. POST /shopping-list adds a manual entry with a quantity. PATCH /shopping-list/{id} changes quantity, rejecting zero or negative values. POST /shopping-list/{id}/purchase marks an entry purchased, recording exactly one stock purchase, increasing on-hand once and clearing the entry; idempotent against repeat submits.
 
-GET /shopping-list: returns entries including auto-suggested below-minimum items and manual additions; empty state when nothing applies. POST /shopping-list: add a manual entry with a quantity. PATCH /shopping-list/{id}: change quantity to a valid value, rejects zero or negative. POST /shopping-list/{id}/purchase: marks entry purchased, records exactly one stock purchase transaction, increases on-hand once, clears the entry; idempotent against repeat submits.
+### ARCH-013 · approved · source: architecture:endpoints.dashboard
 
-**Related:** ARCH-PATH-SHOPPING-PURCHASE
+The dashboard endpoint returns aggregate inventory health metrics for the signed-in user.
 
-### ARCH-API-DASHBOARD · approved · source: architecture:endpoints:dashboard
+GET /dashboard returns total active items, count below minimum stock, count expiring within 7 days, count expired and a recent stock-activity summary, with an empty-state flag when the user has no items.
 
-Dashboard endpoint returns the summary metrics shown on the home screen.
+### ARCH-014 · approved · source: architecture:deployment_nodes
 
-GET /dashboard: returns total active items, count below minimum stock, count expiring within 7 days, count expired, and a recent stock-activity summary, plus an empty-state flag when the user has no items.
+The system deploys as a static SPA, a containerized API, and a managed PostgreSQL database, all on AWS.
 
-### ARCH-DEPLOY-TOPOLOGY · approved · source: architecture:deployment_nodes
+SPA Static Hosting: Amazon S3 + CloudFront serving a static React 19 (Vite) build. API Service: AWS App Runner running Python 3.12 FastAPI 0.115 on Uvicorn in a container. Database: Amazon RDS for PostgreSQL 16.
 
-Three AWS deployment nodes host the SPA, API and database.
+### ARCH-015 · approved · source: architecture:technology_decisions.frontend
 
-SPA Static Hosting: Amazon S3 + CloudFront serving the static React 19 (Vite) build. API Service: AWS App Runner container running Python 3.12 / FastAPI 0.115 on Uvicorn. Database: Amazon RDS for PostgreSQL 16.
+React 19 was selected for the frontend as named in the approved stack, over Vue or Svelte.
 
-### ARCH-TECH-FRONTEND · approved · source: architecture:technology:frontend
+Built as a React 19 + TypeScript SPA (Vite) whose component model makes repeated pieces -- inventory rows, dashboard metric cards, stock-activity history and shopping-list items -- reusable across the five screens, with light/dark teal theming and clear empty/loading/error/success states.
 
-React 19 was selected as named in the approved stack (alternatives considered: Vue, Svelte).
+### ARCH-016 · approved · source: architecture:technology_decisions.backend
 
-Built as a React 19 + TypeScript SPA (Vite) whose component model makes repeated pieces -- inventory rows, dashboard metric cards, stock-activity history, shopping-list items -- reusable across the five screens, with light/dark teal theming and clear empty/loading/error/success states.
+FastAPI 0.115 was selected for the backend as named in the approved stack, over Django REST Framework or Flask.
 
-### ARCH-TECH-BACKEND · approved · source: architecture:technology:backend
+Its Pydantic request validation rejects zero/negative/non-numeric quantities at the edge before they reach the data, and it generates REST docs automatically to help wire and test the frontend. Stock changes run inside explicit PostgreSQL transactions in the service layer to prevent negative stock.
 
-FastAPI 0.115 was selected as named in the approved stack (alternatives considered: Django REST Framework, Flask).
+### ARCH-017 · approved · source: architecture:technology_decisions.database
 
-Pydantic request validation rejects zero/negative/non-numeric quantities at the edge before they reach the data layer, and it generates REST docs automatically to help wire and test the frontend. Stock changes run inside explicit PostgreSQL transactions in the service layer to prevent negative stock.
+PostgreSQL 16 was selected for the database as named in the approved stack, over MySQL or SQLite.
 
-### ARCH-TECH-DATABASE · approved · source: architecture:technology:database
+Its strong transactional guarantees enforce correct stock balances, non-negative stock and exactly-once shopping-list purchases, and its relational tables cleanly model users, items, batches, stock transactions and shopping-list entries. SELECT ... FOR UPDATE provides the row locking the stock paths need.
 
-PostgreSQL 16 was selected as named in the approved stack (alternatives considered: MySQL, SQLite).
+### ARCH-018 · approved · source: architecture:technology_decisions.cloud
 
-Strong transactional guarantees enforce correct stock balances, non-negative stock, and exactly-once shopping-list purchases; relational tables cleanly model users, items, batches, stock transactions and shopping-list entries. SELECT ... FOR UPDATE provides the row locking the stock paths need.
+AWS was selected as the cloud provider as named in the approved stack, over Azure or GCP.
 
-### ARCH-TECH-CLOUD · approved · source: architecture:technology:cloud
-
-AWS was selected as named in the approved stack (alternatives considered: Azure, GCP).
-
-Runs the app comfortably with a container for the FastAPI backend (App Runner), static hosting for the React SPA (S3 + CloudFront) and managed PostgreSQL (RDS). The footprint and cost stay tiny for single-user home use with headroom to grow.
+Runs this app comfortably with a container for the FastAPI backend (App Runner), static hosting for the React SPA (S3 + CloudFront) and managed PostgreSQL (RDS). The footprint and cost stay tiny for single-user home use with headroom to grow.
 <!-- sdlc:auto:end narrative -->
 
 <!-- sdlc:auto:start building-blocks -->

@@ -13,7 +13,7 @@ Capacity: 30 points · Committed: 11
 |---|---|---|---|---|---|
 | US-001 | Story | Register a new account | 3 | backend-agent | — |
 | US-002 | Story | Sign in and sign out | 3 | backend-agent | US-001 |
-| US-003 | Story | Keep each user's data isolated | 5 | security-agent | US-002 |
+| US-003 | Story | Keep each user's data isolated | 5 | security-agent | US-001, US-002 |
 
 ## Sprint 2: Sprint 2
 
@@ -23,9 +23,9 @@ Capacity: 30 points · Committed: 13
 
 | Key | Type | Title | Points | Role | Depends on |
 |---|---|---|---|---|---|
-| US-004 | Story | Add an inventory item | 3 | backend-agent | US-002 |
+| US-004 | Story | Add an inventory item | 3 | backend-agent | US-003 |
 | US-005 | Story | Edit an inventory item | 2 | backend-agent | US-004 |
-| US-006 | Story | Choose from predefined lists or add custom values | 3 | backend-agent | US-004 |
+| US-006 | Story | Choose from predefined lists or add custom values | 3 | backend-agent | US-003 |
 | US-007 | Story | Search and filter inventory | 3 | backend-agent | US-004 |
 | US-008 | Story | Archive and restore items | 2 | backend-agent | US-004 |
 
@@ -62,7 +62,7 @@ Capacity: 30 points · Committed: 17
 | Key | Type | Title | Points | Role | Depends on |
 |---|---|---|---|---|---|
 | US-015 | Story | See suggested items below minimum stock | 3 | backend-agent | US-004 |
-| US-018 | Story | View kitchen summary metrics | 5 | backend-agent | US-004, US-009, US-014 |
+| US-018 | Story | View kitchen summary metrics | 5 | backend-agent | US-004, US-009, US-012, US-014, US-015 |
 | US-016 | Story | Add and adjust shopping-list entries | 2 | backend-agent | US-015 |
 | US-017 | Story | Mark a shopping-list item as purchased | 5 | backend-agent | US-016, US-009 |
 | US-019 | Story | Switch between light and dark mode | 2 | frontend-agent | US-002 |
@@ -75,14 +75,14 @@ Capacity: 30 points · Committed: 24
 
 | Key | Type | Title | Points | Role | Depends on |
 |---|---|---|---|---|---|
-| US-020 | Story | Use the app across devices | 5 | frontend-agent | US-002, US-004, US-011, US-015, US-018 |
+| US-020 | Story | Use the app across devices | 5 | frontend-agent | US-004, US-009, US-011, US-015, US-018 |
 | US-022 | Story | Set up and run the app locally | 8 | devops-agent | — |
-| ↳ US-022-T1 | Task | Write database migrations for all entities | — | devops-agent | — |
-| ↳ US-022-T2 | Task | Create sample data seed script | — | devops-agent | — |
-| ↳ US-022-T3 | Task | Write local-setup README | — | devops-agent | — |
-| ↳ US-022-T4 | Task | Add environment variable example file | — | devops-agent | — |
-| US-024 | Story | Automated tests for critical workflows | 5 | qa-agent | US-003, US-009, US-010, US-017 |
-| US-021 | Story | See clear empty, loading, error and success states | 5 | frontend-agent | US-002, US-004, US-009, US-011, US-015, US-018 |
+| ↳ US-022-T1 | Task | Write schema migrations for all entities | — | devops-agent | — |
+| ↳ US-022-T2 | Task | Build sample data seed script | — | devops-agent | — |
+| ↳ US-022-T3 | Task | Add environment variable example file | — | devops-agent | — |
+| ↳ US-022-T4 | Task | Write local setup README | — | devops-agent | — |
+| US-024 | Story | Automated tests for critical workflows | 5 | qa-agent | US-010, US-003, US-017 |
+| US-021 | Story | See clear empty, loading, error and success states | 5 | frontend-agent | US-004, US-009, US-015, US-018 |
 | US-023 | Story | Confirm the technology and commercial assumptions | 1 | devops-agent | — |
 
 ## Unscheduled
