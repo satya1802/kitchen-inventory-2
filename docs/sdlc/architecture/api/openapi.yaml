@@ -2,6 +2,585 @@
 openapi: 3.1.0
 info:
   title: kitchen inventory 2
-  version: architecture-v0
+  version: architecture-v1
   description: Designed API from the approved architecture (not extracted from code).
-paths: {}
+paths:
+  /auth/login:
+    post:
+      summary: Sign in with email and password; a generic error on failure that does
+        not reveal which field was wrong; returns an opaqu
+      description: Sign in with email and password; a generic error on failure that
+        does not reveal which field was wrong; returns an opaque token in the body.
+      operationId: post_auth_login
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ email, password }'
+      responses:
+        '200':
+          description: 200 { token, user } | 401 generic invalid credentials
+  /auth/logout:
+    post:
+      summary: Revoke the current session token server-side so it can no longer reach
+        any screen.
+      description: Revoke the current session token server-side so it can no longer
+        reach any screen.
+      operationId: post_auth_logout
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: empty
+      responses:
+        '200':
+          description: '204'
+      security:
+      - bearerAuth: []
+  /auth/me:
+    get:
+      summary: Return the signed-in user's profile and theme/locale preference; used
+        to guard protected screens.
+      description: Return the signed-in user's profile and theme/locale preference;
+        used to guard protected screens.
+      operationId: get_auth_me
+      parameters: []
+      responses:
+        '200':
+          description: 200 { id, email, locale, theme_preference } | 401
+      security:
+      - bearerAuth: []
+  /auth/register:
+    post:
+      summary: Create an account with email and a password meeting strength rules;
+        rejects duplicate email and invalid input; returns a
+      description: Create an account with email and a password meeting strength rules;
+        rejects duplicate email and invalid input; returns an opaque session token
+        and signs the user in.
+      operationId: post_auth_register
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ email, password }'
+      responses:
+        '200':
+          description: '201 { token, user: { id, email, locale } } | 409 duplicate
+            | 422 validation'
+  /dashboard:
+    get:
+      summary: Return total active items, count below minimum stock, count expiring
+        within 7 days, count expired and a recent stock-act
+      description: Return total active items, count below minimum stock, count expiring
+        within 7 days, count expired and a recent stock-activity summary; empty-state
+        flag when the user has no items.
+      operationId: get_dashboard
+      parameters: []
+      responses:
+        '200':
+          description: 200 { totals, expiring_soon, expired, low_stock, recent_activity,
+            is_empty }
+      security:
+      - bearerAuth: []
+  /items:
+    get:
+      summary: List the user's active items with search (name), filters (category,
+        storage_location, stock status) and archived toggle.
+      description: List the user's active items with search (name), filters (category,
+        storage_location, stock status) and archived toggle. Scoped to the user.
+      operationId: get_items
+      parameters: []
+      responses:
+        '200':
+          description: '200 { items: [...], total }'
+      security:
+      - bearerAuth: []
+    post:
+      summary: Add an inventory item with required name, category, quantity, unit,
+        minimum stock, storage location and optional purchas
+      description: Add an inventory item with required name, category, quantity, unit,
+        minimum stock, storage location and optional purchase date, expiry date and
+        cost; rejects negative quantity or minimum stock.
+      operationId: post_items
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ name, category, unit, storage_location, quantity, minimum_stock,
+                purchase_date?, expiry_date?, cost? }'
+      responses:
+        '200':
+          description: 201 { item } | 422 field errors
+      security:
+      - bearerAuth: []
+  /items/{id}:
+    get:
+      summary: Fetch one item with its batches and expiry status; refuses ids owned
+        by another user.
+      description: Fetch one item with its batches and expiry status; refuses ids
+        owned by another user.
+      operationId: get_items_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 { item, batches, expiry_status } | 404
+      security:
+      - bearerAuth: []
+    patch:
+      summary: Edit item fields with validation; rejects invalid values such as negative
+        minimum stock.
+      description: Edit item fields with validation; rejects invalid values such as
+        negative minimum stock.
+      operationId: patch_items_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ any editable field }'
+      responses:
+        '200':
+          description: 200 { item } | 422 | 404
+      security:
+      - bearerAuth: []
+  /items/{id}/archive:
+    post:
+      summary: Archive or restore an item; archiving hides it from active views while
+        keeping its transaction history.
+      description: Archive or restore an item; archiving hides it from active views
+        while keeping its transaction history.
+      operationId: post_items_id_archive
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ archived: true|false }'
+      responses:
+        '200':
+          description: 200 { item }
+      security:
+      - bearerAuth: []
+  /items/{id}/consumption-suggestion:
+    get:
+      summary: Suggest the earliest-expiring valid (unexpired) batch to draw from
+        when consuming.
+      description: Suggest the earliest-expiring valid (unexpired) batch to draw from
+        when consuming.
+      operationId: get_items_id_consumption_suggestion
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 200 { suggested_batch }
+      security:
+      - bearerAuth: []
+  /items/{id}/transactions:
+    post:
+      summary: Record a purchase, consumption, waste or adjustment inside a DB transaction;
+        rejects zero/negative/non-numeric quantitie
+      description: Record a purchase, consumption, waste or adjustment inside a DB
+        transaction; rejects zero/negative/non-numeric quantities and changes that
+        would make stock negative; purchases with an expiry date create or increase
+        a batch.
+      operationId: post_items_id_transactions
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ type, quantity, expiry_date? }'
+      responses:
+        '200':
+          description: 201 { transaction, on_hand } | 409 not enough stock | 422
+      security:
+      - bearerAuth: []
+  /list-values:
+    get:
+      summary: Return predefined and user-added category, unit and storage-location
+        options (storage includes at least Fridge, Freezer,
+      description: Return predefined and user-added category, unit and storage-location
+        options (storage includes at least Fridge, Freezer, Pantry).
+      operationId: get_list_values
+      parameters: []
+      responses:
+        '200':
+          description: '200 { values: [...] }'
+      security:
+      - bearerAuth: []
+    post:
+      summary: Save a custom category, unit or storage-location value for reuse on
+        future items.
+      description: Save a custom category, unit or storage-location value for reuse
+        on future items.
+      operationId: post_list_values
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ kind, value }'
+      responses:
+        '200':
+          description: 201 { value } | 409 duplicate
+      security:
+      - bearerAuth: []
+  /settings:
+    patch:
+      summary: Update theme preference (light/dark) and locale; persists across visits.
+      description: Update theme preference (light/dark) and locale; persists across
+        visits.
+      operationId: patch_settings
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ theme_preference?, locale? }'
+      responses:
+        '200':
+          description: 200 { theme_preference, locale }
+      security:
+      - bearerAuth: []
+  /shopping-list:
+    get:
+      summary: Return shopping-list entries including auto-suggested items below minimum
+        stock and manual additions; empty state when n
+      description: Return shopping-list entries including auto-suggested items below
+        minimum stock and manual additions; empty state when nothing applies.
+      operationId: get_shopping_list
+      parameters: []
+      responses:
+        '200':
+          description: '200 { entries: [...] }'
+      security:
+      - bearerAuth: []
+    post:
+      summary: Add a manual shopping-list entry with a quantity.
+      description: Add a manual shopping-list entry with a quantity.
+      operationId: post_shopping_list
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ item_id?, name, quantity }'
+      responses:
+        '200':
+          description: 201 { entry } | 422
+      security:
+      - bearerAuth: []
+  /shopping-list/{id}:
+    patch:
+      summary: Change an entry's quantity to a valid value; rejects zero or negative.
+      description: Change an entry's quantity to a valid value; rejects zero or negative.
+      operationId: patch_shopping_list_id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ quantity }'
+      responses:
+        '200':
+          description: 200 { entry } | 422
+      security:
+      - bearerAuth: []
+  /shopping-list/{id}/purchase:
+    post:
+      summary: Mark an entry purchased and confirm; records exactly one stock purchase,
+        increases on-hand once and clears the entry. Id
+      description: 'Mark an entry purchased and confirm; records exactly one stock
+        purchase, increases on-hand once and clears the entry. Idempotent: a repeat
+        submit does not apply again.'
+      operationId: post_shopping_list_id_purchase
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              description: '{ idempotency_key? }'
+      responses:
+        '200':
+          description: 200 { entry, on_hand } | 200 already applied
+      security:
+      - bearerAuth: []
+  /transactions:
+    get:
+      summary: List stock activity most-recent-first with item, type, quantity and
+        date; empty state when none exist.
+      description: List stock activity most-recent-first with item, type, quantity
+        and date; empty state when none exist.
+      operationId: get_transactions
+      parameters: []
+      responses:
+        '200':
+          description: '200 { transactions: [...], total }'
+      security:
+      - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    users:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        password_hash:
+          type: string
+        locale:
+          type: string
+        theme_preference:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - email
+      - password_hash
+      - created_at
+    sessions:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        token_hash:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - token_hash
+      - expires_at
+      - created_at
+    list_values:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+        value:
+          type: string
+        is_custom:
+          type: boolean
+      required:
+      - id
+      - user_id
+      - kind
+      - value
+      - is_custom
+    items:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          type: string
+        unit:
+          type: string
+        storage_location:
+          type: string
+        on_hand_quantity:
+          type: number
+        minimum_stock:
+          type: number
+        purchase_date:
+          type: string
+          format: date
+        expiry_date:
+          type: string
+          format: date
+        cost:
+          type: number
+        is_archived:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - name
+      - category
+      - unit
+      - storage_location
+      - on_hand_quantity
+      - minimum_stock
+      - is_archived
+      - created_at
+      - updated_at
+    batches:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        item_id:
+          type: string
+          format: uuid
+        quantity:
+          type: number
+        expiry_date:
+          type: string
+          format: date
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - item_id
+      - quantity
+      - created_at
+    stock_transactions:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        item_id:
+          type: string
+          format: uuid
+        batch_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        quantity:
+          type: number
+        resulting_on_hand:
+          type: number
+        occurred_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - item_id
+      - type
+      - quantity
+      - resulting_on_hand
+      - occurred_at
+    shopping_list_entries:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        item_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        quantity:
+          type: number
+        source:
+          type: string
+        status:
+          type: string
+        purchased_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - user_id
+      - name
+      - quantity
+      - source
+      - status
+      - created_at
